@@ -159,6 +159,117 @@ Example Phase 2 event:
 }
 ```
 
+## Phase 3: Shared game engine, difficulty, and scorecard
+
+### Central `DifficultyConfig` and `difficultyStore`
+
+Replace the Phase 2 three-tier contract with a centralized typed `DifficultyConfig` used by the game registry, every generator, shared interaction components, telemetry validation, challenge API responses, and tests. The single `difficultyStore` owns the caregiver-selected tier and adaptive preference, persists those non-identifying preferences locally, and notifies all active games when they change. A tier change creates a fresh challenge rather than leaving stale values on screen.
+
+Each configuration contains the level key, suggested age label, inclusive ordinary value minimum/maximum, answer-choice count bounds, maximum addition total, and visual grouping strategy:
+
+| Tier key | Age label | Operand / ordinary value range | Choices | Maximum sum | Visual strategy |
+| --- | --- | --- | --- | --- | --- |
+| `small` | 2 | 1–5 | 2–3 | 5 | Individual objects |
+| `medium` | 3 | 1–9 | 3 | 9 | Countable objects |
+| `difficult` | 4 | 1–20 | 3–4 | 20 | Objects and grouped tens |
+| `hard` | 5 | 10–99 | 4 | 99 | Two-digit bundles/scale cues |
+
+Maintain the invariant `0 <= n <= 99` for every generated, accepted, persisted, and rendered game number. Validate exact integer types at API boundaries (reject `bool`, float, string, negative, and >99). Addition must satisfy `sum(operands) <= min(tier.max_sum, 99)`. Subtraction requires `0 <= removed <= starting <= 99`, with a non-negative answer; a remainder may be zero or below the tier's ordinary operand minimum. Comparison uses distinct in-tier values. Ordering uses three or four unique in-tier values and an answer order that exactly matches the mode.
+
+### Shared engine template and registry
+
+Represent the 20 catalog entries as typed game definitions with a stable internal game ID, parent-facing title/category, skill area, theme/asset key, interaction primitive, and challenge-generator function. Keep child presentation free of those instructional category labels.
+
+Use a small set of reusable React/TypeScript engine primitives:
+
+- `TapChoiceGame` for bubbles/fireflies, answer choices, balloon/chest/alligator comparisons, and other tap-to-select rounds.
+- `DragDropSlotGame` for feeding, silhouette matching, basket/train/fuel/nest placement, and snapping segments.
+- `OrderLineGame` for stairs, slides, caterpillar, and cloud placement.
+- `CompareGame` for seesaw, balloon race, treasure chest, and alligator variants.
+
+Each game definition supplies only its theme, visual assets, concise voice prompt, and a validated challenge. Shared primitives own touch targets, selection/drag fallback, attempt timing, retry feedback, celebration, reset, and telemetry. Preserve the existing App Router, Framer Motion, Web Audio/speech helpers, Tailwind/CSS conventions, FastAPI service, and anonymous session model; do not add a new state-management dependency unless implementation evidence requires it.
+
+### Random challenge generators and non-repeating matching
+
+Use tier configuration in a shared `generateChallenge(gameId, tier, randomSource, previousSequence?)` boundary. Inject a random source for deterministic tests. Use Fisher–Yates to shuffle generated values, layouts, and distractor choices; generate a bounded unique subset from the active tier and validate the full result before exposing it to UI state.
+
+For Shape & Number Match, generate a subset and its corresponding silhouette mapping at the selected tier's configured item count; shuffle the number tokens and target layout independently while retaining the correct mapping. Track the last ordered sequence for that mode/session and regenerate or rotate the candidate when it equals the prior sequence. Bound retry attempts and use a deterministic non-equal fallback so a restricted low-tier range cannot cause an infinite loop.
+
+Magic Blender generates valid addends for each tier: Small uses 1–5 and sum ≤5; Medium uses single digits and sum ≤9; Difficult uses 1–20 and sum ≤20; Hard uses 10–99 operands and sum ≤99. Distractor choices are unique, tier appropriate when possible, always include the answer, and never exceed 99. Apply equivalent tier ranges and mode-specific arithmetic constraints to all 20 generators.
+
+### Real-time state counters
+
+Keep a session-scoped state model with:
+
+```text
+DifficultyState {
+  tier: small | medium | difficult | hard
+  adaptive: boolean
+}
+
+RoundState {
+  round_id: UUID
+  game_mode: allowlisted 20-game ID
+  skill_area: counting | addition | subtraction | comparison | ordering
+  difficulty_level: small | medium | difficult | hard
+  operands: integer[]
+  started_at: timezone-aware timestamp
+  attempts: non-negative integer
+  correct_answers: non-negative integer
+  retry_attempts: non-negative integer
+  completed: boolean
+}
+
+SessionStats {
+  rounds_played: integer
+  correct_answers: integer
+  retry_attempts: integer
+  by_skill: map<skill_area, { rounds_played, correct_answers, retry_attempts, accuracy }>
+}
+```
+
+The frontend updates counters immediately from the same validated state transitions that emit telemetry. Use event idempotency and a `round_id` to associate a round's start, judged interactions, and completion. The backend aggregation is authoritative for the parent scorecard; client counters are a responsive play-time view and never substitute for stored aggregate results.
+
+### Telemetry and stats aggregation
+
+Extend the existing JSONB `gameplay_events` contract without storing direct identifiers:
+
+| Field | Rule |
+| --- | --- |
+| `session_id` | Existing random anonymous session UUID; stats are limited to this session |
+| `round_id` | Required UUID for Phase 3 round events |
+| `game_mode` | One of the 20 registered internal mode IDs |
+| `skill_area` | `counting`, `addition`, `subtraction`, `comparison`, or `ordering`; validate against the mode registry |
+| `difficulty_level` | `small`, `medium`, `difficult`, or `hard` |
+| `operands` / `choices` / `answer` | Bounded integer values; every value 0–99 |
+| `is_correct` | Strict boolean on a judged answer event |
+| `attempt_duration_ms` | Non-negative, bounded integer |
+
+Add `level_started` and `answer_checked` to the allowed event types while retaining existing event types for backward compatibility. Emit one `level_started` per round, one `answer_checked` per judged response (including `is_correct`), and one idempotent `level_completed` per completed round. Each event carries its `round_id`, mode, skill, and tier. `target_missed` may remain for old clients but Phase 3 stats count the canonical `answer_checked` false outcome to avoid double-counting retries. Enforce request/batch limits and mode-to-skill mapping server-side; reject invalid tier arithmetic/number bounds explicitly.
+
+Add a PostgreSQL migration (do not rewrite an already-applied migration) to extend the event-type check constraint for new event types. Existing JSONB storage supports the new bounded fields without a profile schema. Create an index supporting `(session_id, received_at)` and consider an expression/index for `payload->>'skill_area'` only if query volume warrants it.
+
+Expose `GET /api/v1/stats/{session_id}` for the parent-gated scorecard. Validate the UUID, aggregate only that session's valid Phase 3 events, and return a stable schema:
+
+```json
+{
+  "session_id": "0af72811-8c78-41b7-8bc5-320d487db24b",
+  "rounds_played": 12,
+  "correct_answers": 25,
+  "retry_attempts": 4,
+  "accuracy": 0.86,
+  "by_skill": {
+    "counting": {"rounds_played": 3, "correct_answers": 8, "retry_attempts": 1, "accuracy": 0.89},
+    "addition": {"rounds_played": 3, "correct_answers": 6, "retry_attempts": 1, "accuracy": 0.86},
+    "subtraction": {"rounds_played": 2, "correct_answers": 4, "retry_attempts": 1, "accuracy": 0.80},
+    "comparison": {"rounds_played": 2, "correct_answers": 4, "retry_attempts": 0, "accuracy": 1.0},
+    "ordering": {"rounds_played": 2, "correct_answers": 3, "retry_attempts": 1, "accuracy": 0.75}
+  }
+}
+```
+
+`rounds_played` counts distinct `level_started.round_id`; `correct_answers` and `retry_attempts` count judged `answer_checked` events, grouped by `skill_area`; accuracy is `correct_answers / (correct_answers + retry_attempts)` and is zero when there are no judged responses. Missing skill areas return zero-filled values. This is a session-scoped anonymous aggregate, not a cross-session child history; the UI gate is a navigation barrier, not API authentication. Do not expose other session IDs or aggregate globally.
+
 ## HTTP and telemetry contract
 
 All API routes are prefixed `/api/v1`. FastAPI exposes interactive OpenAPI/Swagger docs in development.

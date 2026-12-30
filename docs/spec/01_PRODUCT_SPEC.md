@@ -107,3 +107,81 @@ The home screen offers these five modes alongside Bubble Pop & Count, Feed the M
 - Parent gate settings select a starting level or adaptive behavior without introducing a login/profile workflow.
 - New telemetry identifies mode, selected difficulty, operands, and attempt duration while excluding direct identifiers and free-form child data.
 - Child-facing screens continue to avoid equations and classroom terminology and retain large targets, audio feedback, and recoverable rounds.
+
+## Phase 3: Gameplay Fixes, Age/Difficulty Matrix, Stats & 20 Mini-Games
+
+Phase 3 corrects three existing game issues, replaces the three-level selector with one caregiver-selected four-tier age/difficulty setting, adds an anonymous-session parent scorecard, and grows the arcade to 20 reusable, single-screen mini-games. No login, child profile, or profile maintenance is added. Age labels are parent-selected play guidance, not a verified age or stored identity.
+
+### Gameplay fixes
+
+- **Feed the Monster:** show a large live `Eaten / Target` counter beside the monster, plus a visible row of target slots that fill as fruit is eaten. After each successful feed, speak the count so far and how many are left (for example, “Two! Three more to go!”). Count updates only for a successful drop/tap; an incorrect fruit remains recoverable.
+- **Shape & Number Match:** generate a fresh shuffled subset and layout from the selected tier for each round. Use Fisher–Yates shuffling; do not repeat the exact same ordered number sequence in consecutive rounds. Keep number pieces and silhouette targets paired correctly while they are shuffled.
+- **Magic Blender:** use the global tier rules. Small and Medium generate single-digit addends and totals (Small total at most 5; Medium total at most 9). Difficult can use values through 20 and Hard can use two-digit values through 99. Never allow the sum beyond that tier's cap or the global 99 ceiling.
+
+### Unified age/difficulty selector
+
+Caregivers select one global setting in the existing parent-gated settings area. It applies to all 20 games, including number ranges, object/bundle counts, and answer-choice counts. The selected tier and adaptive on/off preference remain local to the device; no child age or profile is sent to the API.
+
+| Parent setting | Suggested age | Ordinary challenge values | Choices | Addition total cap | Play presentation |
+| --- | --- | --- | --- | --- | --- |
+| Small | Age 2 | 1–5 | 2–3 | 5 | Individual objects, large digits, very small sets |
+| Medium | Age 3 | 1–9 (below 10) | 3 | 9 | Countable objects and digits |
+| Difficult | Age 4 | 1–20 | 3–4 | 20 | Countable objects, grouped tens, and digits |
+| Hard | Age 5 | 10–99 | 4 | 99 | Two-digit quantities shown with grouped bundles and visual scale/weight |
+
+Every operand, generated choice, displayed game number, and answer is an integer from 0 through 99; no negative or three-digit value is allowed. Ordinary generated challenge values follow the selected tier. A derived subtraction remainder may be zero or below the Hard operand floor, but cannot be negative. All addition results respect both the tier's total cap and the global ceiling. Misses, retries, and unavailable audio never block a round.
+
+### 20-game mini-arcade
+
+All games use the selected tier, the shared number validator, oversized 80 × 80 CSS-pixel minimum interactive targets, joyful audio/animation, and immediate recoverable feedback. Category and operation labels below are for parent-facing documentation and internal routing only; do not show classroom vocabulary, equations, or text tutorials in child play.
+
+#### A. Counting & Number Recognition
+
+1. **Bubble Pop Count:** tap floating bubbles; each pop gives the next spoken count and visual feedback.
+2. **Feed the Monster:** feed the requested quantity with an `Eaten / Target` counter, filling slots, and spoken remaining-count feedback.
+3. **Shape & Number Match:** drag shuffled number tokens into their corresponding glowing silhouettes; each new round uses a fresh, non-repeating ordered subset.
+4. **Firefly Jar:** tap fireflies into a glowing jar until the visual target is reached.
+
+#### B. Putting Together
+
+5. **Magic Blender:** combine two fruit groups; choose the total from the tier-sized answer choices.
+6. **Train Car Connect:** couple two passenger cars and choose the combined passenger count.
+7. **Rocket Fuel Pods:** drag two fuel groups into a rocket and choose the amount that fills the launch gauge.
+8. **Dino Egg Nest:** combine hatchlings from two nests into one nest and choose the total.
+
+#### C. Taking Away
+
+9. **Hungry Monster Snack:** feed a requested number of treats from a starting set and choose the number left.
+10. **Balloon Pop Away:** pop the requested balloons and choose how many remain floating.
+11. **Frog Pond Jump:** send frogs from a log into a pond and choose how many stay.
+12. **Cookie Jar Thief:** let a friendly squirrel take cookies and choose how many remain on the plate.
+
+#### D. Comparing Amounts
+
+13. **Jungle Seesaw:** choose the bigger or smaller of two values as the seesaw tilts.
+14. **Hot Air Balloon Race:** choose the balloon with the requested bigger amount and watch it rise.
+15. **Treasure Chest Picker:** choose the requested bigger or smaller chest amount to reveal treasure.
+16. **Hungry Alligator:** turn a friendly alligator toward the requested bigger number snack.
+
+#### E. Number Trails
+
+17. **Climb the Rocket Stairs:** place three or four values from smallest at the bottom to biggest at the top.
+18. **Rainbow Water Slide:** place values from biggest at the top to smallest at the bottom.
+19. **Caterpillar Body Builder:** snap shuffled body segments into a smallest-to-biggest caterpillar.
+20. **Cloud Ladder Drop:** place clouds from biggest to smallest so a parachuting bunny lands safely.
+
+### Parent-only Stats & Progress
+
+Add a parent-gated Stats & Progress view with total rounds started/sets played, total correct answers (celebrated with star badges), total wrong/retry attempts, and per-skill accuracy for Counting, Putting Together, Taking Away, Comparing Amounts, and Number Trails. Provide clear empty/loading/error states; the child can always return to play.
+
+Stats are aggregated by FastAPI from PostgreSQL telemetry for the current anonymous play session only. This avoids linking a child's activity across sessions or devices without a separately approved parent identity and consent model. The scorecard is descriptive play feedback, not a claim of mastery. No child-facing screen shows scores, accuracy percentages, or pressure to improve.
+
+### Phase 3 success criteria
+
+- All 20 catalog entries are playable, replayable, single-screen experiences and use the same four-tier configuration.
+- Feeding feedback updates its eaten/target visuals and spoken count after each successful item.
+- Matching presents a new tier-valid subset/layout each round and does not repeat the immediately previous ordered sequence.
+- Magic Blender respects Small, Medium, Difficult, and Hard operand/result caps.
+- A shared validator and backend schema reject booleans, fractions, negative values, and all values above 99, including nested operands, choices, and answers.
+- The parent-gated scorecard shows session totals and all five skill breakdowns from API/PostgreSQL aggregates; gameplay remains usable if telemetry is unavailable.
+- The four parent tier names, game catalogs, scores, and classroom concepts stay out of child-facing play UI.

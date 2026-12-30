@@ -2,8 +2,8 @@ from collections.abc import Sequence
 from typing import Literal
 from uuid import UUID
 
-DifficultyLevel = Literal["low", "medium", "high"]
-LEVELS: tuple[DifficultyLevel, ...] = ("low", "medium", "high")
+DifficultyLevel = Literal["small", "medium", "difficult", "hard"]
+LEVELS: tuple[DifficultyLevel, ...] = ("small", "medium", "difficult", "hard")
 PROMOTION_ACCURACY = 0.8
 DEMOTION_ACCURACY = 0.5
 
@@ -11,7 +11,7 @@ DEMOTION_ACCURACY = 0.5
 def get_next_challenge_difficulty(
     child_profile_id: UUID | None,
     recent_telemetry: Sequence[dict[str, object]],
-    current_difficulty_level: DifficultyLevel = "low",
+    current_difficulty_level: DifficultyLevel = "small",
 ) -> DifficultyLevel:
     """Choose an adjacent tier from recent anonymous-session completion accuracy."""
     del child_profile_id

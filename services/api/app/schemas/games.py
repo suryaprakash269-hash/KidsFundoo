@@ -3,20 +3,53 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
-PhaseTwoMode = Literal["addition", "subtraction", "big_small", "ascending", "descending"]
-DifficultyLevel = Literal["low", "medium", "high"]
+GameMode = Literal[
+    "bubble_pop_count",
+    "feed_monster",
+    "shape_number_match",
+    "firefly_jar",
+    "magic_blender",
+    "train_car_connect",
+    "rocket_fuel_pods",
+    "dino_egg_nest",
+    "hungry_monster_snack",
+    "balloon_pop_away",
+    "frog_pond_jump",
+    "cookie_jar_thief",
+    "jungle_seesaw",
+    "hot_air_balloon_race",
+    "treasure_chest_picker",
+    "hungry_alligator",
+    "rocket_stairs",
+    "rainbow_slide",
+    "caterpillar_body_builder",
+    "cloud_ladder_drop",
+]
+DifficultyLevel = Literal["small", "medium", "difficult", "hard"]
+ADDITION_MODES = {"magic_blender", "train_car_connect", "rocket_fuel_pods", "dino_egg_nest"}
+SUBTRACTION_MODES = {"hungry_monster_snack", "balloon_pop_away", "frog_pond_jump", "cookie_jar_thief"}
+COMPARISON_MODES = {"jungle_seesaw", "hot_air_balloon_race", "treasure_chest_picker", "hungry_alligator"}
+ORDERING_MODES = {"rocket_stairs", "rainbow_slide", "caterpillar_body_builder", "cloud_ladder_drop"}
+COUNTING_MODES = {"bubble_pop_count", "feed_monster", "firefly_jar"}
+TIER_RANGES = {
+    "small": (1, 5, 5),
+    "medium": (1, 9, 9),
+    "difficult": (1, 20, 20),
+    "hard": (10, 99, 99),
+}
 
 
 class ChallengeState(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    game_mode: PhaseTwoMode
+    game_mode: GameMode
     difficulty_level: DifficultyLevel
     challenge_id: UUID
-    operands: list[StrictInt] = Field(min_length=2, max_length=4)
+    operands: list[StrictInt] = Field(min_length=1, max_length=4)
     answer: StrictInt | None = None
-    choices: list[StrictInt] = Field(min_length=2, max_length=4)
+    choices: list[StrictInt] = Field(default_factory=list, max_length=4)
     expected_order: list[StrictInt] | None = Field(default=None, min_length=3, max_length=4)
+    target_count: StrictInt | None = Field(default=None, ge=0, le=99)
     comparison: Literal["bigger", "smaller"] | None = None
 
     @field_validator("operands", "choices", "expected_order")
@@ -37,70 +70,77 @@ class ChallengeState(BaseModel):
 
     @model_validator(mode="after")
     def validate_game_rules(self) -> "ChallengeState":
+        low, high, addition_cap = TIER_RANGES[self.difficulty_level]
         if len(set(self.choices)) != len(self.choices):
             raise ValueError("choices must be unique")
-        low, high = {
-            "low": (1, 9),
-            "medium": (10, 20),
-            "high": (10, 99),
-        }[self.difficulty_level]
-        if self.game_mode == "addition":
+        if any(value < low or value > high for value in self.operands):
+            if self.game_mode not in SUBTRACTION_MODES and self.game_mode not in COUNTING_MODES:
+                raise ValueError("operands must stay within the selected difficulty")
+        if self.answer is not None and self.answer > 99:
+            raise ValueError("answers cannot exceed 99")
+
+        if self.game_mode in COUNTING_MODES:
+            target = self.target_count if self.target_count is not None else self.operands[0]
+            if len(self.operands) != 1 or target != self.operands[0] or not low <= target <= high:
+                raise ValueError("counting target must be within the selected difficulty")
+        elif self.game_mode == "shape_number_match":
+            if (
+                len(self.operands) < 2
+                or len(set(self.operands)) != len(self.operands)
+                or any(value < low or value > high for value in self.choices)
+                or set(self.choices) != set(self.operands)
+                or self.expected_order is None
+                or set(self.expected_order) != set(self.operands)
+            ):
+                raise ValueError("matching values must be a unique, complete in-tier set")
+        elif self.game_mode in ADDITION_MODES:
             if (
                 len(self.operands) != 2
                 or self.answer is None
                 or self.answer != sum(self.operands)
-                or self.answer > 99
+                or self.answer > addition_cap
                 or self.answer not in self.choices
+                or any(value < low or value > high for value in self.choices)
             ):
-                raise ValueError("addition operands and answer must agree within 0..99")
-            first, second = self.operands
-            if self.difficulty_level == "low" and not (1 <= first <= 9 and 1 <= second <= 9 and self.answer <= 9):
-                raise ValueError("low addition values must remain single digit")
-            if self.difficulty_level == "medium" and not (first <= 19 and second <= 19 and 10 <= self.answer <= 20):
-                raise ValueError("medium addition answers must bridge 10..20")
-            if self.difficulty_level == "high" and not (first >= 10 and second >= 10):
-                raise ValueError("high addition operands must be two digit")
-        elif self.game_mode == "subtraction":
+                raise ValueError("addition must stay within the selected tier and 99 ceiling")
+        elif self.game_mode in SUBTRACTION_MODES:
             if (
                 len(self.operands) != 2
-                or self.answer is None
+                or self.operands[1] < 1
+                or self.operands[1] > 9
                 or self.operands[1] > self.operands[0]
+                or self.operands[0] < low
+                or self.operands[0] > high
+                or self.answer is None
                 or self.answer != self.operands[0] - self.operands[1]
                 or self.answer not in self.choices
+                or any(value > high for value in self.choices)
             ):
-                raise ValueError("subtraction must have a non-negative, matching remainder")
-            if self.operands[1] > 9:
-                raise ValueError("the snack request is limited to nine items")
-            if self.difficulty_level == "low" and self.operands[0] > 9:
-                raise ValueError("low subtraction starts with a single-digit amount")
-            if self.difficulty_level == "medium" and not 10 <= self.operands[0] <= 20:
-                raise ValueError("medium subtraction starts between 10 and 20")
-            if self.difficulty_level == "high" and self.operands[0] < 10:
-                raise ValueError("high subtraction starts with a two-digit amount")
-        elif self.game_mode == "big_small":
+                raise ValueError("subtraction must have an in-tier start and non-negative remainder")
+        elif self.game_mode in COMPARISON_MODES:
             if (
                 len(self.operands) != 2
                 or self.operands[0] == self.operands[1]
                 or self.answer not in self.operands
                 or self.answer not in self.choices
+                or set(self.choices) != set(self.operands)
                 or self.comparison is None
-                or any(value < low or value > high for value in self.operands)
             ):
-                raise ValueError("comparison needs two distinct in-tier values and a matching answer")
+                raise ValueError("comparison needs distinct in-tier values and a matching answer")
             expected = max(self.operands) if self.comparison == "bigger" else min(self.operands)
             if self.answer != expected:
                 raise ValueError("comparison answer does not match the requested direction")
-        else:
+        elif self.game_mode in ORDERING_MODES:
             if (
                 len(self.operands) not in (3, 4)
                 or len(set(self.operands)) != len(self.operands)
                 or self.expected_order is None
                 or len(self.expected_order) != len(self.operands)
                 or set(self.expected_order) != set(self.operands)
-                or any(value < low or value > high for value in self.operands)
+                or set(self.choices) != set(self.operands)
             ):
                 raise ValueError("ordering challenge needs three or four unique in-tier values")
-            expected = sorted(self.operands, reverse=self.game_mode == "descending")
-            if self.expected_order != expected:
-                raise ValueError("expected_order does not match the game mode")
+            descending = self.game_mode in {"rainbow_slide", "cloud_ladder_drop"}
+            if self.expected_order != sorted(self.operands, reverse=descending):
+                raise ValueError("expected_order does not match the game direction")
         return self

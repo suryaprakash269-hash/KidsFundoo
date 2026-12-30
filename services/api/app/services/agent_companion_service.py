@@ -1,22 +1,34 @@
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
-SkillArea = Literal["addition", "subtraction", "big_small", "ascending", "descending"]
-DifficultyLevel = Literal["low", "medium", "high"]
-EventType = Literal["item_tapped", "item_dragged", "target_missed", "level_completed"]
+from app.schemas.telemetry import GAME_SKILLS, DifficultyLevel, GameMode, SkillArea
+
+EventType = Literal[
+    "item_tapped",
+    "item_dragged",
+    "target_missed",
+    "level_started",
+    "answer_checked",
+    "level_completed",
+]
 
 
 class CompanionTelemetryEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     event_type: EventType
-    game_mode: SkillArea
+    game_mode: GameMode
+    skill_area: SkillArea
+    round_id: UUID
     difficulty_level: DifficultyLevel
-    operands: list[StrictInt] = Field(min_length=2, max_length=4)
+    operands: list[StrictInt] = Field(min_length=1, max_length=4)
     attempt_duration_ms: StrictInt = Field(ge=0, le=3_600_000)
+    target_count: StrictInt | None = Field(default=None, ge=0, le=99)
     attempt_count: StrictInt | None = Field(default=None, ge=0, le=3_600_000)
     correct_count: StrictInt | None = Field(default=None, ge=0, le=3_600_000)
+    is_correct: bool | None = None
 
     @field_validator("operands")
     @classmethod
@@ -26,7 +38,11 @@ class CompanionTelemetryEvent(BaseModel):
         return values
 
     @model_validator(mode="after")
-    def validate_accuracy_counts(self) -> "CompanionTelemetryEvent":
+    def validate_skill_and_accuracy(self) -> "CompanionTelemetryEvent":
+        if GAME_SKILLS[self.game_mode] != self.skill_area:
+            raise ValueError("skill_area must match the game mode")
+        if self.target_count is not None and self.target_count != self.operands[0]:
+            raise ValueError("target_count must match the counting operand")
         if (
             self.correct_count is not None
             and self.attempt_count is not None

@@ -142,6 +142,51 @@ button:focus-visible, a:focus-visible { outline: 4px solid #334bff; outline-offs
 .order-slot-filled { border-style: solid; border-color: #a0dfb2; background: #e4f8e9; color: #35a860; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
+.arcade-catalog { margin: 0 auto 21px; max-width: 960px; }
+.arcade-category { margin: 0 0 12px; }
+.arcade-category > h2 { margin: 0 0 8px 5px; color: #59667d; font-size: 14px; font-weight: 900; letter-spacing: .04em; }
+.arcade-category .game-picker { max-width: none; margin: 0; }
+.game-card { min-width: 80px; }
+.mini-arcade { min-height: 410px; }
+.arcade-play { min-height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding-top: 14px; }
+.arcade-loading { min-height: 300px; display: grid; place-items: center; font-size: 38px; }
+.arcade-feedback { min-height: 35px; display: flex; align-items: center; justify-content: center; gap: 14px; }
+.arcade-progress { min-width: 70px; color: #655ce7; font-size: 16px; font-weight: 950; text-align: center; }
+.arcade-feedback .tiny-feedback { margin: 0; }
+.counting-scene { width: 100%; min-height: 220px; display: grid; place-items: center; position: relative; }
+.counting-objects { width: min(630px, 100%); min-height: 210px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
+.counting-object { width: 86px; height: 86px; border: 3px solid white; border-radius: 50%; background: linear-gradient(145deg, #87e5ed, #74aaf8); box-shadow: 0 7px 14px #5592cd2d; font-size: 39px; }
+.counting-object-1 { background: linear-gradient(145deg, #ffa8c4, #d993f5); }
+.counting-object-2 { background: linear-gradient(145deg, #a5edc1, #5dd3bb); }
+.counting-object-3 { background: linear-gradient(145deg, #ffe08d, #ffad71); }
+.counting-object-4 { background: linear-gradient(145deg, #c8b6ff, #8c8bff); }
+.firefly_jar .counting-object { background: radial-gradient(circle at 35% 30%, #fff5a3, #ffd55e 45%, #d99719); box-shadow: 0 0 21px #ffd746a8; }
+.firefly_jar .counting-scene-character { position: absolute; right: 8%; bottom: 0; font-size: 43px; pointer-events: none; }
+.arcade-feeding { min-height: 280px; padding-top: 12px; }
+.arcade-feeding .monster { width: 126px; height: 112px; }
+.monster-progress { min-width: 150px; padding: 8px 16px; border-radius: 18px; background: #f1f0ff; color: #655ce7; font-size: 20px; font-weight: 950; text-align: center; }
+.monster-progress-dots { min-height: 27px; display: flex; justify-content: center; flex-wrap: wrap; gap: 5px; color: #d8d4ed; font-size: 17px; }
+.monster-progress-dots .progress-dot-filled { color: #62c988; text-shadow: 0 0 7px #5bc58188; }
+.monster-progress-dots > span:last-child { color: #655ce7; font-size: 14px; font-weight: 900; }
+.comparison-scene { width: 100%; display: grid; place-items: center; }
+.comparison-scene .seesaw-seat { min-width: 110px; min-height: 115px; }
+.parent-modal { width: min(680px, 100%); max-height: calc(100vh - 30px); overflow-y: auto; }
+.difficulty-picker { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.difficulty-option { padding: 8px; }
+.difficulty-option span { text-align: center; }
+.scorecard { margin-top: 18px; padding: 16px; border: 1px solid #e9e5fb; border-radius: 20px; background: #fff; text-align: left; }
+.scorecard-heading { display: flex; align-items: center; justify-content: space-between; }
+.scorecard-heading h3 { margin: 0; font-size: 19px; }
+.scorecard-refresh { width: 80px; height: 80px; border: 0; border-radius: 18px; background: #f1f0ff; color: #655ce7; font-size: 28px; }
+.scorecard-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 16px; }
+.scorecard-totals > div { min-height: 72px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 14px; background: #f7f5ff; }
+.scorecard-totals strong { color: #655ce7; font-size: 20px; }
+.scorecard-totals span { color: var(--muted); font-size: 11px; text-align: center; }
+.skill-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.skill-stat { display: grid; grid-template-columns: 1fr auto; gap: 5px; align-items: center; font-size: 12px; font-weight: 800; }
+.skill-stat > span:last-of-type { color: var(--muted); font-weight: 700; }
+.skill-progress-track { grid-column: 1 / -1; height: 9px; overflow: hidden; border-radius: 8px; background: #eeebf8; }
+.skill-progress-track > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #64d49a, #8b7cf7); }
 @media (max-width: 620px) {
   .app-shell { padding: 10px 14px 22px; }
   .top-bar { height: 58px; }
@@ -162,6 +207,12 @@ button:focus-visible, a:focus-visible { outline: 4px solid #334bff; outline-offs
   .number-pieces, .number-targets { gap: 8px; }
   .number-piece, .number-target { width: 80px; height: 80px; border-radius: 20px; }
   .phase-two-panel { padding: 17px 14px 20px; }
+  .arcade-category > h2 { margin-left: 2px; }
+  .arcade-category .game-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .difficulty-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .difficulty-option { min-height: 80px; }
+  .parent-modal { padding: 25px 16px; }
+  .skill-stats { grid-template-columns: 1fr; }
   .basket-combine { grid-template-columns: 1fr .35fr 1fr; }
   .seesaw { padding-right: 8px; padding-left: 8px; }
   .seesaw-seat { width: 100px; }

@@ -10,6 +10,7 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./services/api/migrations/001_initial.sql:/docker-entrypoint-initdb.d/001_initial.sql:ro
+      - ./services/api/migrations/002_phase_three_stats.sql:/docker-entrypoint-initdb.d/002_phase_three_stats.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kidsfundoo} -d ${POSTGRES_DB:-kidsfundoo}"]
       interval: 5s

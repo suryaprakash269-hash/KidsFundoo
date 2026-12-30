@@ -1,20 +1,45 @@
-import { DifficultyLevel, GameMode } from "./challenges";
+import { DifficultyLevel, GameMode, SkillArea } from "./challenges";
 
 export type EventType =
   | "item_tapped"
   | "item_dragged"
   | "target_missed"
+  | "level_started"
+  | "answer_checked"
   | "level_completed"
   | "hesitation_duration_ms";
 
 export type TelemetryDetails = {
+  round_id: string;
+  skill_area: SkillArea;
+  difficulty_level: DifficultyLevel;
+  operands: number[];
+  attempt_duration_ms: number;
+  choices?: number[];
+  expected_order?: number[];
+  target_count?: number;
+  answer?: number;
+  comparison?: "bigger" | "smaller";
   item_kind?: string;
-  duration_ms?: number;
   attempt_count?: number;
   correct_count?: number;
-  difficulty_level?: DifficultyLevel;
-  operands?: number[];
-  attempt_duration_ms?: number;
+  is_correct?: boolean;
+};
+
+export type SkillStats = {
+  rounds_played: number;
+  correct_answers: number;
+  retry_attempts: number;
+  accuracy: number;
+};
+
+export type SessionStats = {
+  session_id: string;
+  rounds_played: number;
+  correct_answers: number;
+  retry_attempts: number;
+  accuracy: number;
+  by_skill: Record<SkillArea, SkillStats>;
 };
 
 type TelemetryEvent = {
@@ -31,7 +56,7 @@ export async function trackEvent(
   sessionId: string,
   eventType: EventType,
   gameMode: GameMode,
-  details: TelemetryDetails = {},
+  details: TelemetryDetails,
 ): Promise<DifficultyLevel | null> {
   if (!sessionId) return null;
 
@@ -58,6 +83,21 @@ export async function trackEvent(
     return result.next_difficulty_level ?? null;
   } catch (error) {
     console.warn("Telemetry could not be delivered; play will continue.", error);
+    return null;
+  }
+}
+
+export async function fetchSessionStats(sessionId: string): Promise<SessionStats | null> {
+  if (!sessionId) return null;
+  try {
+    const response = await fetch(`${apiBaseUrl}/api/v1/stats/${sessionId}`, { cache: "no-store" });
+    if (!response.ok) {
+      console.warn(`Session stats could not be loaded (status ${response.status}).`);
+      return null;
+    }
+    return await response.json() as SessionStats;
+  } catch (error) {
+    console.warn("Session stats are unavailable; play will continue.", error);
     return null;
   }
 }

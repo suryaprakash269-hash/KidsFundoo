@@ -1,6 +1,7 @@
 import logging
 import os
 from collections.abc import Sequence
+from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,7 +9,15 @@ from psycopg import AsyncConnection, Error as PsycopgError
 from psycopg.types.json import Jsonb
 
 from app.api.v1.games import router as games_router
-from app.schemas.telemetry import TelemetryBatch, TelemetryEvent, TelemetryIngestResponse
+from app.schemas.telemetry import (
+    DIFFICULTY_RANGES,
+    SKILL_AREAS,
+    SessionProgress,
+    SkillProgress,
+    TelemetryBatch,
+    TelemetryEvent,
+    TelemetryIngestResponse,
+)
 from app.services.ml_difficulty_service import get_next_challenge_difficulty
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -87,7 +96,7 @@ async def ingest_telemetry(
                     inserted += result.rowcount
                 for event in events:
                     level = event.payload.get("difficulty_level")
-                    if event.event_type != "level_completed" or level not in {"low", "medium", "high"}:
+                    if event.event_type != "level_completed" or level not in DIFFICULTY_RANGES:
                         continue
                     await cursor.execute(
                         """
@@ -126,4 +135,71 @@ async def ingest_telemetry(
         accepted=inserted,
         duplicates=len(events) - inserted,
         next_difficulty_level=next_difficulty_level,
+    )
+
+
+@app.get(
+    "/api/v1/stats/{session_id}",
+    response_model=SessionProgress,
+    tags=["telemetry"],
+)
+async def get_session_stats(session_id: UUID) -> SessionProgress:
+    try:
+        async with await AsyncConnection.connect(DATABASE_URL, connect_timeout=3) as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    SELECT
+                        payload->>'skill_area' AS skill_area,
+                        COUNT(DISTINCT payload->>'round_id') FILTER (
+                            WHERE event_type = 'level_started'
+                        ) AS rounds_played,
+                        COUNT(*) FILTER (
+                            WHERE event_type = 'answer_checked'
+                              AND payload->>'is_correct' = 'true'
+                        ) AS correct_answers,
+                        COUNT(*) FILTER (
+                            WHERE event_type = 'answer_checked'
+                              AND payload->>'is_correct' = 'false'
+                        ) AS retry_attempts
+                    FROM gameplay_events
+                    WHERE session_id = %s
+                    GROUP BY payload->>'skill_area'
+                    """,
+                    (session_id,),
+                )
+                rows = await cursor.fetchall()
+    except PsycopgError as error:
+        logger.exception("Session stats query failed.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Session stats are unavailable.",
+        ) from error
+
+    by_skill: dict[str, SkillProgress] = {
+        skill: SkillProgress(rounds_played=0, correct_answers=0, retry_attempts=0, accuracy=0.0)
+        for skill in SKILL_AREAS
+    }
+    for skill, rounds_played, correct_answers, retry_attempts in rows:
+        if skill not in by_skill:
+            continue
+        total_attempts = correct_answers + retry_attempts
+        by_skill[skill] = SkillProgress(
+            rounds_played=rounds_played,
+            correct_answers=correct_answers,
+            retry_attempts=retry_attempts,
+            accuracy=correct_answers / total_attempts if total_attempts else 0.0,
+        )
+
+    rounds_total = sum(progress.rounds_played for progress in by_skill.values())
+    correct_total = sum(progress.correct_answers for progress in by_skill.values())
+    retries_total = sum(progress.retry_attempts for progress in by_skill.values())
+    total_attempts = correct_total + retries_total
+    return SessionProgress(
+        session_id=session_id,
+        rounds_played=rounds_total,
+        correct_answers=correct_total,
+        retry_attempts=retries_total,
+        accuracy=correct_total / total_attempts if total_attempts else 0.0,
+        by_skill=by_skill,
     )
