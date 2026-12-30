@@ -334,7 +334,13 @@ export function MiniArcade({
       {!celebration && (
         <div className="arcade-feedback">
           <span className="arcade-progress" aria-live="polite">
-            {isCounting ? `${count} / ${challenge.targetCount}` : isTakingAway ? `${removed} / ${challenge.operands[1]}` : `${correct} ✨`}
+            {isMatching
+              ? `${placements.filter((value) => value !== null).length} / ${challenge.expectedOrder?.length ?? 0}`
+              : isCounting
+                ? `${count} / ${challenge.targetCount}`
+                : isTakingAway
+                  ? `${removed} / ${challenge.operands[1]}`
+                  : `${correct} ✨`}
           </span>
           <span className="tiny-feedback" aria-live="polite">{feedback}</span>
         </div>

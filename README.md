@@ -37,6 +37,12 @@ Start PostgreSQL using Compose, create a Python virtual environment, install `se
 uvicorn app.main:app --reload
 ```
 
+When running the API directly on Windows, Psycopg's async driver needs a selector event loop. Start it with:
+
+```powershell
+python -c "import asyncio; asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy()); import uvicorn; uvicorn.run('app.main:app', host='0.0.0.0', port=8000, reload=True)"
+```
+
 Set `DATABASE_URL` to a PostgreSQL URL reachable from the host (for example, `postgresql://kidsfundoo:local-only-change-me@localhost:5432/kidsfundoo`) and `CORS_ORIGINS` to the web origin. Run API tests from `services/api` with `pytest`.
 
 ## Project docs
