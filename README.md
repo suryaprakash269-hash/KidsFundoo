@@ -21,6 +21,12 @@ npm run dev:web
 
 The web app expects the API at `NEXT_PUBLIC_API_BASE_URL` (defaults to `http://localhost:8000`). To run only the web app, it remains playable without telemetry storage; delivery failures are logged and do not interrupt play.
 
+## Deploy the web app to Render
+
+Create a **Web Service** using the **Docker** runtime, leave the repository root directory at `.`, and use the root `Dockerfile`. Render supplies the listening `PORT` at runtime; the Next.js start command binds to `0.0.0.0` and honors that value. Set `NEXT_PUBLIC_API_BASE_URL` as a Docker build argument to the public URL of the deployed API if telemetry should be enabled. The web experience can still be played without an API.
+
+The service-specific Dockerfiles under `apps/web` and `services/api` are for Compose builds with repository-root build context; the root `Dockerfile` is provided for platforms that expect a Dockerfile at the repository root.
+
 ## Run the API outside Docker
 
 Start PostgreSQL using Compose, create a Python virtual environment, install `services/api/requirements-dev.txt`, and start the API from `services/api`:
