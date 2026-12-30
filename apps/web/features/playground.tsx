@@ -3,20 +3,43 @@
 import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
 import { playPop, speak } from "./audio";
-import { GameMode, trackEvent } from "./telemetry";
+import { DifficultyLevel, GameMode, PhaseTwoMode, RoundResult, difficultyLevels, generateChallenge, recommendDifficulty } from "./challenges";
+import { PhaseTwoGame } from "./phase-two-game";
+import { trackEvent } from "./telemetry";
 
 const games: { id: GameMode; icon: string; title: string; color: string }[] = [
   { id: "bubbles", icon: "🫧", title: "Bubble Pop", color: "from-sky-300 to-blue-400" },
   { id: "monster", icon: "🍌", title: "Feed the Monster", color: "from-amber-200 to-orange-300" },
   { id: "matching", icon: "🔢", title: "Shape Match", color: "from-violet-300 to-fuchsia-400" },
+  { id: "addition", icon: "🪄", title: "Magic Blender", color: "from-fuchsia-200 to-pink-300" },
+  { id: "subtraction", icon: "🍪", title: "Monster Snack", color: "from-orange-200 to-rose-300" },
+  { id: "big_small", icon: "🛝", title: "Jungle Seesaw", color: "from-lime-200 to-emerald-300" },
+  { id: "ascending", icon: "🚀", title: "Rocket Stairs", color: "from-indigo-200 to-sky-300" },
+  { id: "descending", icon: "🌈", title: "Rainbow Slide", color: "from-pink-200 to-purple-300" },
 ];
 
 const numberWords = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 const fruits = ["🍌", "🍎", "🍓"];
+function isPhaseTwoMode(mode: GameMode): mode is PhaseTwoMode {
+  return mode === "addition" ||
+    mode === "subtraction" ||
+    mode === "big_small" ||
+    mode === "ascending" ||
+    mode === "descending";
+}
+
+function readDifficulty(): DifficultyLevel {
+  const stored = window.localStorage.getItem("kidsfundoo:difficulty");
+  return difficultyLevels.includes(stored as DifficultyLevel) ? stored as DifficultyLevel : "low";
+}
 
 export function Playground() {
   const [activeGame, setActiveGame] = useState<GameMode>("bubbles");
   const [sessionId, setSessionId] = useState("");
+  const [difficultyLevel, setDifficultyLevel] = useState<DifficultyLevel>("low");
+  const [adaptivePlay, setAdaptivePlay] = useState(true);
+  const [roundResults, setRoundResults] = useState<RoundResult[]>([]);
+  const [roundKey, setRoundKey] = useState(0);
   const [soundOn, setSoundOn] = useState(true);
   const [showParents, setShowParents] = useState(false);
   const [gateHeld, setGateHeld] = useState(false);
@@ -35,11 +58,13 @@ export function Playground() {
     setSessionId(crypto.randomUUID());
     const preference = window.localStorage.getItem("kidsfundoo:sound");
     if (preference !== null) setSoundOn(preference === "on");
+    setDifficultyLevel(readDifficulty());
+    setAdaptivePlay(window.localStorage.getItem("kidsfundoo:adaptive") !== "off");
   }, []);
 
   const onGameEvent = useCallback(
     (eventType: Parameters<typeof trackEvent>[1], mode = activeGame, details: Parameters<typeof trackEvent>[3] = {}) => {
-      void trackEvent(sessionId, eventType, mode, details);
+      return trackEvent(sessionId, eventType, mode, details);
     },
     [activeGame, sessionId],
   );
@@ -53,6 +78,7 @@ export function Playground() {
     setMatched([]);
     setAttemptCount(0);
     setCelebration(false);
+    setRoundKey((current) => current + 1);
     if (mode === "monster") {
       const nextFruit = fruits[Math.floor(Math.random() * fruits.length)];
       const nextCount = Math.floor(Math.random() * 3) + 2;
@@ -66,7 +92,7 @@ export function Playground() {
     setCelebration(true);
     playPop(soundOn);
     speak("Yay!", soundOn);
-    onGameEvent("level_completed");
+    void onGameEvent("level_completed");
   }, [onGameEvent, soundOn]);
 
   const popBubble = (index: number) => {
@@ -75,7 +101,7 @@ export function Playground() {
     setPoppedBubbles((current) => [...current, index]);
     playPop(soundOn);
     speak(numberWords[nextCount - 1], soundOn);
-    onGameEvent("item_tapped", "bubbles", { item_kind: "bubble", attempt_count: nextCount });
+    void onGameEvent("item_tapped", "bubbles", { item_kind: "bubble", attempt_count: nextCount });
     if (nextCount === 10) celebrate();
   };
 
@@ -85,7 +111,7 @@ export function Playground() {
     setSelectedFruit(null);
     if (fruits[index] !== requestFruit) {
       speak("Try that one!", soundOn);
-      onGameEvent("target_missed", "monster", {
+      void onGameEvent("target_missed", "monster", {
         item_kind: fruits[index] ?? "unknown",
         attempt_count: nextAttempts,
       });
@@ -96,7 +122,7 @@ export function Playground() {
     setFedCount(nextCount);
     playPop(soundOn);
     speak("Yummy!", soundOn);
-    onGameEvent(dragged ? "item_dragged" : "item_tapped", "monster", {
+    void onGameEvent(dragged ? "item_dragged" : "item_tapped", "monster", {
       item_kind: fruits[index],
       attempt_count: nextAttempts,
     });
@@ -112,7 +138,7 @@ export function Playground() {
       setSelectedNumber(null);
       playPop(soundOn);
       speak(numberWords[target - 1], soundOn);
-      onGameEvent(dragged ? "item_dragged" : "item_tapped", "matching", {
+      void onGameEvent(dragged ? "item_dragged" : "item_tapped", "matching", {
         item_kind: `number_${number}`,
         attempt_count: nextAttempts,
       });
@@ -120,7 +146,7 @@ export function Playground() {
     } else {
       setSelectedNumber(null);
       speak("Try again!", soundOn);
-      onGameEvent("target_missed", "matching", {
+      void onGameEvent("target_missed", "matching", {
         item_kind: `number_${number}`,
         attempt_count: nextAttempts,
       });
@@ -133,6 +159,22 @@ export function Playground() {
       window.localStorage.setItem("kidsfundoo:sound", next ? "on" : "off");
       return next;
     });
+  };
+
+  const setDifficulty = (level: DifficultyLevel) => {
+    setDifficultyLevel(level);
+    setRoundKey((current) => current + 1);
+    window.localStorage.setItem("kidsfundoo:difficulty", level);
+  };
+
+  const handlePhaseTwoRoundComplete = (
+    accuracy: number,
+    level: DifficultyLevel,
+    serverSuggestion: DifficultyLevel | null,
+  ) => {
+    const recent = [...roundResults, { accuracy, difficultyLevel: level }].slice(-6);
+    setRoundResults(recent);
+    if (adaptivePlay) setDifficulty(serverSuggestion ?? recommendDifficulty(level, recent));
   };
 
   const finishParentGate = () => {
@@ -344,6 +386,17 @@ export function Playground() {
                 )}
               </div>
             )}
+            {isPhaseTwoMode(activeGame) && (
+              <PhaseTwoGame
+                key={`${activeGame}-${roundKey}`}
+                mode={activeGame}
+                difficultyLevel={difficultyLevel}
+                soundOn={soundOn}
+                onEvent={(eventType, details) => onGameEvent(eventType, activeGame, details)}
+                onRoundComplete={handlePhaseTwoRoundComplete}
+                onReplay={() => setRoundKey((current) => current + 1)}
+              />
+            )}
           </motion.div>
         </AnimatePresence>
       </section>
@@ -360,7 +413,37 @@ export function Playground() {
             <button className="setting-row" onClick={changeSound}>
               <span>Sound</span><span>{soundOn ? "On 🔊" : "Off 🔇"}</span>
             </button>
-            <p className="privacy-note">Play is anonymous. This device keeps only your sound preference.</p>
+            <div className="difficulty-settings">
+              <p>Play level</p>
+              <div className="difficulty-picker">
+                {difficultyLevels.map((level) => (
+                  <button
+                    key={level}
+                    className={`difficulty-option ${difficultyLevel === level ? "difficulty-option-active" : ""}`}
+                    aria-pressed={difficultyLevel === level}
+                    onClick={() => setDifficulty(level)}
+                  >
+                    <strong>{level === "low" ? "Low" : level === "medium" ? "Medium" : "High"}</strong>
+                    <span>{level === "low" ? "1–9" : level === "medium" ? "10–20" : "10–99"}</span>
+                  </button>
+                ))}
+              </div>
+              <button
+                className="setting-row adaptive-setting"
+                role="switch"
+                aria-checked={adaptivePlay}
+                onClick={() => {
+                  setAdaptivePlay((current) => {
+                    const next = !current;
+                    window.localStorage.setItem("kidsfundoo:adaptive", next ? "on" : "off");
+                    return next;
+                  });
+                }}
+              >
+                <span>Adjust as we play</span><span>{adaptivePlay ? "On ✨" : "Off"}</span>
+              </button>
+            </div>
+            <p className="privacy-note">Play is anonymous. This device keeps your play preferences.</p>
           </section>
         </div>
       )}

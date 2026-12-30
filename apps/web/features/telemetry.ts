@@ -1,4 +1,5 @@
-export type GameMode = "bubbles" | "monster" | "matching";
+import { DifficultyLevel, GameMode } from "./challenges";
+
 export type EventType =
   | "item_tapped"
   | "item_dragged"
@@ -6,17 +7,22 @@ export type EventType =
   | "level_completed"
   | "hesitation_duration_ms";
 
+export type TelemetryDetails = {
+  item_kind?: string;
+  duration_ms?: number;
+  attempt_count?: number;
+  correct_count?: number;
+  difficulty_level?: DifficultyLevel;
+  operands?: number[];
+  attempt_duration_ms?: number;
+};
+
 type TelemetryEvent = {
   event_id: string;
   session_id: string;
   event_type: EventType;
   occurred_at: string;
-  payload: {
-    game_mode: GameMode;
-    item_kind?: string;
-    duration_ms?: number;
-    attempt_count?: number;
-  };
+  payload: TelemetryDetails & { game_mode: GameMode };
 };
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
@@ -25,9 +31,9 @@ export async function trackEvent(
   sessionId: string,
   eventType: EventType,
   gameMode: GameMode,
-  details: Pick<TelemetryEvent["payload"], "item_kind" | "duration_ms" | "attempt_count"> = {},
-): Promise<void> {
-  if (!sessionId) return;
+  details: TelemetryDetails = {},
+): Promise<DifficultyLevel | null> {
+  if (!sessionId) return null;
 
   const event: TelemetryEvent = {
     event_id: crypto.randomUUID(),
@@ -45,9 +51,13 @@ export async function trackEvent(
       keepalive: true,
     });
     if (!response.ok) {
-      console.error(`Telemetry was rejected with status ${response.status}.`);
+      console.warn(`Telemetry was rejected with status ${response.status}.`);
+      return null;
     }
+    const result = await response.json() as { next_difficulty_level?: DifficultyLevel | null };
+    return result.next_difficulty_level ?? null;
   } catch (error) {
-    console.error("Telemetry could not be delivered; play will continue.", error);
+    console.warn("Telemetry could not be delivered; play will continue.", error);
+    return null;
   }
 }

@@ -65,3 +65,45 @@ KidsFundoo is a playful, browser-based experience that helps children ages 2–5
 ## Explicitly out of scope for Phase 1
 
 Production AI/ML models, speech recording or recognition, login, child profiles/profile maintenance, advertising, payments, social features, and parent analytics beyond the anonymous telemetry hook described in the architecture specification.
+
+## Phase 2: Expanded Math Play Modes & Difficulty Scale (0–99)
+
+Phase 2 builds on the three Phase 1 games with five new ways to play, designed for a 4-year-old learner. The experience remains play-only: children see objects, number tokens, and reactions rather than lessons, written arithmetic, or classroom vocabulary. Internal mode names and parent-only settings do not appear as child-facing teaching labels.
+
+### Global number and interaction rules
+
+- Every generated or displayed game value, operand, answer, number token, and choice is an integer from **0 through 99 inclusive**. Values are never negative and never have three digits. Enforce this in both client generation and API validation.
+- Each mode's active difficulty constrains generated challenges as specified below. A subtraction result may be zero; it remains inside the global 0–99 bound.
+- Keep all child-facing touch and drag targets at least 80 × 80 CSS pixels. Provide forgiving drag targets and a tap-based alternative where dragging is difficult.
+- Use visual quantities, grouped bundles, relative size/weight, voice, and immediate animated feedback. Do not render equations (for example, `3 + 4`), lesson text, or child-facing labels such as “Addition,” “Subtraction,” “Ascending,” “Descending,” or “Greater Than.”
+- A miss is recoverable and encouraging. Every round offers a clear replay or game-change path.
+
+### Parent-selected and adaptive difficulty
+
+Inside the existing parent gate, a caregiver can select a starting level or enable adaptive progression. Level labels and settings are parent-facing only; the current level is also represented to the child by the size/grouping of the visual challenge.
+
+| Level | Range and presentation |
+| --- | --- |
+| 1 — Low | Single-digit challenge values 1–9, paired with countable objects and digit tokens. A valid subtraction answer may be 0. |
+| 2 — Medium | Bridge challenge values 10–20, shown with grouped visual bundles and digit tokens. |
+| 3 — High | Two-digit challenge values 10–99, shown with grouped bundles and size/weight cues and optional voice prompts. |
+
+Adaptive play may move one level at a time using recent, session-scoped accuracy signals: promote after a sustained strong streak, demote gently after repeated difficulty, and otherwise keep the current level. Never exceed the active tier or global ceiling. Parent-selected starting level and adaptive on/off preference remain local to the device; Phase 2 does not add login or server-side profiles.
+
+### Five additional play modes
+
+1. **Magic Toy Blender / Basket Combine** (`addition` internally): two baskets show countable objects or bundles that tumble into a glowing pot. The child chooses the matching number from large floating number tokens. Voice may say “Put them together! How many now?” Never show an arithmetic expression. Generated addends are non-negative and their sum is at most 99; challenges are chosen to fit the selected tier.
+2. **Hungry Monster Snack** (`subtraction` internally): a friendly monster starts with a plate of treats; the child feeds the requested amount and chooses how many remain. Use individual objects for low challenges and grouped bundles for larger quantities. The generated starting amount, removed amount, and remainder satisfy `0 ≤ removed ≤ starting ≤ 99` and `remainder = starting − removed`.
+3. **Jungle Seesaw** (`big_small` internally): two characters hold different number tokens on a seesaw that tilts toward the larger quantity. A voice prompt invites the child to pick the visually larger or smaller amount. Values are distinct and in the selected tier, with visual size/weight cues.
+4. **Climb the Rocket Stairs** (`ascending` internally): place 3–4 scattered number tokens on large steps in increasing order, from the smallest at the bottom to the largest at the top. A completed round animates a character up to the rocket. Do not show the internal mode name or ordering terminology to the child.
+5. **Rainbow Water Slide** (`descending` internally): place 3–4 number tokens from largest at the top to smallest at the bottom. A completed round sends a character down the slide through cheering stars. Do not show the internal mode name or ordering terminology to the child.
+
+The home screen offers these five modes alongside Bubble Pop & Count, Feed the Monster, and Shape & Number Matching. Existing Phase 1 play remains available and retains its current behavior; Phase 2 difficulty controls affect the new modes.
+
+### Phase 2 success criteria
+
+- All eight modes are reachable from the home screen; all five new modes can be replayed without reading.
+- Automated generators and the API reject any game value outside integer range 0–99; arithmetic and ordering invariants hold for every generated challenge.
+- Parent gate settings select a starting level or adaptive behavior without introducing a login/profile workflow.
+- New telemetry identifies mode, selected difficulty, operands, and attempt duration while excluding direct identifiers and free-form child data.
+- Child-facing screens continue to avoid equations and classroom terminology and retain large targets, audio feedback, and recoverable rounds.

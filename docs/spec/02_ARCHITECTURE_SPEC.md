@@ -14,7 +14,9 @@ Phase 1 establishes interfaces for telemetry and future AI/ML services. It does 
 │   └── web/                         # Next.js App Router, React, TypeScript, Tailwind
 │       ├── app/                     # Routes and layouts
 │       ├── components/              # Shared toddler-safe UI
-│       └── features/                # Bubble pop, monster feeding, matching
+│       └── features/                # Phase 1 games and Phase 2 number-play modes
+│           ├── challenges.ts        # Shared browser-side mode/tier and bounded generators
+│           └── phase-two-game.tsx   # Five expanded play panels
 ├── services/
 │   └── api/                         # FastAPI service
 │       ├── app/
@@ -25,6 +27,8 @@ Phase 1 establishes interfaces for telemetry and future AI/ML services. It does 
 │       │       ├── ml_difficulty_service.py
 │       │       └── agent_companion_service.py
 │       └── tests/
+│           ├── test_game_challenges.py
+│           └── test_difficulty.py
 ├── packages/                        # Shared frontend types/assets if needed
 ├── docs/
 │   ├── spec/
@@ -63,6 +67,97 @@ Phase 1 has no profile or parent-settings tables. Basic play preferences remain 
 | `payload` | JSONB | Event-specific, schema-validated non-identifying attributes |
 
 Index `received_at`; consider time partitioning only when volume warrants it. Keep event payloads bounded and do not accept arbitrary personal data. A future profile integration requires an explicit schema change and approval.
+
+## Phase 2: Game state, generation, and difficulty contracts
+
+### Shared domain types
+
+Define a shared typed domain contract in the web app and API:
+
+```text
+GameMode =
+  bubbles | monster | matching |
+  addition | subtraction | big_small | ascending | descending
+DifficultyLevel = low | medium | high
+GameNumber = integer constrained to 0..99 inclusive
+```
+
+All client-generated challenge state and API schemas must use these contracts. Reject booleans, floats, strings, negatives, and values above 99 where an integer is required; in Python, explicitly account for `bool` being a subclass of `int`. Number validation is not merely display formatting: validate before a challenge is accepted, rendered, or recorded.
+
+### Challenge state
+
+Represent a challenge as a validated, serializable state object:
+
+| Field | Contract |
+| --- | --- |
+| `game_mode` | One of the eight `GameMode` values |
+| `difficulty_level` | `low`, `medium`, or `high` |
+| `challenge_id` | Random UUID for deduplication and round correlation |
+| `operands` | Bounded list of zero or more validated `GameNumber` integers |
+| `answer` | Validated `GameNumber`; optional until a mode requires it |
+| `choices` | Bounded list of unique `GameNumber` options, each 0–99 |
+| `attempt_count` | Non-negative integer |
+| `started_at` | Timezone-aware timestamp used to derive attempt duration |
+| `is_complete` | Boolean state; only set after the mode-specific invariant is met |
+
+Keep transient selections, drag positions, and animations in the frontend. Generate the challenge from a typed generator, validate its invariants, and only then publish it to UI state. Resetting/changing a mode creates fresh challenge state; no server-side child profile is introduced.
+
+### Difficulty tier configuration
+
+Use one shared configuration per tier so generators, parent controls, API challenge responses, and tests use the same bounds:
+
+| Level | Ordinary challenge value range | Visual representation |
+| --- | --- | --- |
+| Low | 1–9 | Individual countable objects and digits |
+| Medium | 10–20 | Grouped bundles and digits |
+| High | 10–99 | Two-digit grouped bundles, with relative size/weight cues |
+
+The global validator is always `0 <= n <= 99`. Zero is valid for a derived subtraction remainder even when it is outside the tier's ordinary challenge range. Difficulty selection never changes the global validator. Existing Phase 1 modes retain their existing range/behavior.
+
+### Problem generation and invariant validators
+
+Every generator must be deterministic under an injected seed for tests, and use a final common validator before returning state. For every generated numeric field, enforce integer-ness and `0 <= n <= 99`.
+
+- **Addition / Basket Combine:** generate non-negative addends whose sum is at most 99; `answer == sum(operands)`. Keep the resulting challenge within the selected tier where feasible; high-tier operands remain two-digit and their sum cannot exceed 99. Render the addends as baskets/objects and the answer as a number choice, never as a written equation.
+- **Subtraction / Hungry Monster:** require `0 <= removed <= starting <= 99`; `answer == starting - removed`, therefore `answer >= 0`. The answer may be zero. Display the requested take-away with objects and bundles.
+- **Big/small / Jungle Seesaw:** require exactly two distinct operands, both 0–99; the expected answer is one of the operands selected by the requested visual comparison.
+- **Rocket stairs / Rainbow slide:** require 3–4 unique operands, all 0–99. The expected placement is the ascending or descending sort of the same values, respectively. Do not trust client-provided order as proof of a correct round.
+- Validate the number of operands and choices, list uniqueness where specified, mode/difficulty compatibility, arithmetic relation, and answer membership—not only the individual numeric bounds.
+- API challenge creation/validation and telemetry ingestion must reject out-of-range, malformed, or internally inconsistent values with an explicit client error.
+
+## Phase 2 telemetry contract delta
+
+Keep `POST /api/v1/telemetry`, event idempotency, anonymous session IDs, and Phase 1 event support. Extend the allowlisted modes to include `addition`, `subtraction`, `big_small`, `ascending`, and `descending` while preserving `bubbles`, `monster`, and `matching`.
+
+Each Phase 2 event payload includes:
+
+| Field | Validation |
+| --- | --- |
+| `game_mode` | Required allowlisted game mode |
+| `difficulty_level` | Required `low`, `medium`, or `high` for a Phase 2 event |
+| `operands` | Optional bounded list of integers, each 0–99; never accept booleans or floats |
+| `attempt_duration_ms` | Optional non-negative integer with a documented upper bound |
+
+For completed rounds, include bounded `attempt_count` and `correct_count` (with `0 <= correct_count <= attempt_count`) so adaptive rules can compute accuracy from explicit event data. Do not rely on an inferred or trusted client-side “mastery” label. Enforce a maximum event/batch request size and do not accept arbitrary payload keys or free-form text. Existing Phase 1 payloads remain compatible; additive fields must not invalidate them.
+
+Example Phase 2 event:
+
+```json
+{
+  "event_id": "b8d5bbf5-2561-4e77-8319-51aaeb30ca60",
+  "session_id": "0af72811-8c78-41b7-8bc5-320d487db24b",
+  "event_type": "level_completed",
+  "occurred_at": "2026-12-30T06:09:00Z",
+  "payload": {
+    "game_mode": "addition",
+    "difficulty_level": "high",
+    "operands": [24, 15],
+    "attempt_duration_ms": 8200,
+    "attempt_count": 1,
+    "correct_count": 1
+  }
+}
+```
 
 ## HTTP and telemetry contract
 
@@ -109,11 +204,13 @@ Other initial API surface:
 
 ### Adaptive difficulty: `services/ml_difficulty_service.py`
 
-Define `get_next_challenge_difficulty(child_profile_id, recent_telemetry)` as a clean future service boundary. Phase 1 is anonymous and does not invoke profile-based adaptation; the interface is retained for later profile integration. Its initial implementation should be deterministic, rule-based, and testable: for example, three consecutive wins can raise a configured number range from 1–5 to 1–10. It must have safe bounds, handle missing or sparse telemetry, and never prevent a child from continuing. Keep the interface independent of PyTorch, LangGraph, and provider SDKs so a later model can replace the heuristic.
+Update `get_next_challenge_difficulty(child_profile_id, recent_telemetry)` to return one of `low`, `medium`, or `high`, never a numeric ceiling outside the configured tiers. Because Phase 1/2 remain anonymous, `child_profile_id` stays optional and the initial adaptation scope is the active anonymous play session; never introduce login or profile maintenance as an implicit dependency.
+
+Use explicit completed-round accuracy (`correct_count / attempt_count`) and consecutive outcome streaks. Promote at most one tier after a sustained strong streak (for example, three consecutive completed rounds at or above 80%); demote at most one tier after repeated low-accuracy rounds (for example, two consecutive rounds below 50%); otherwise retain the current tier. Clamp transitions at Low and High, handle zero attempts and missing/sparse events conservatively, and make thresholds constants covered by tests. These initial thresholds are configurable implementation defaults, not a promise of pedagogical mastery. A later ML/RL implementation can replace the heuristic behind the same interface.
 
 ### Agent companion: `services/agent_companion_service.py`
 
-Define an asynchronous event-listener interface that receives validated gameplay events and can later request personalized encouragement, mini-stories, or parent progress summaries. In Phase 1 it is a no-op/stub with no external model calls and no generated voice requirement. It must not block telemetry ingestion or gameplay; failures are observable to service operators and do not become fabricated success results. Future implementations require privacy, moderation, consent, and latency safeguards.
+Define an asynchronous event-listener interface that receives validated gameplay events and can later request personalized encouragement, mini-stories, or parent progress summaries. Phase 2 events carry mode, tier, operands, duration, and bounded outcome counts so a future LangGraph workflow can aggregate by skill area (`addition`, `subtraction`, `big_small`, `ascending`, `descending`) and produce parent-only summaries. A summary contract may contain a skill-area key, observed range (maximum 99), evidence counts, and a cautious suggested practice area; it must distinguish measured play signals from verified mastery. Do not generate such summaries or child-facing agent content in this phase. The listener remains a no-op without external model calls, must not block play, and requires privacy, moderation, consent, and latency safeguards before future activation.
 
 ## Configuration, operations, and quality attributes
 
