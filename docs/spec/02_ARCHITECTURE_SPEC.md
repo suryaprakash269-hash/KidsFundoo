@@ -14,9 +14,11 @@ Phase 1 establishes interfaces for telemetry and future AI/ML services. It does 
 │   └── web/                         # Next.js App Router, React, TypeScript, Tailwind
 │       ├── app/                     # Routes and layouts
 │       ├── components/              # Shared toddler-safe UI
-│       └── features/                # Phase 1 games and Phase 2 number-play modes
-│           ├── challenges.ts        # Shared browser-side mode/tier and bounded generators
-│           └── phase-two-game.tsx   # Five expanded play panels
+│       └── features/                # Shared game catalog, state, and play templates
+│           ├── challenges.ts        # Tier configs, 20-game catalog, bounded generators
+│           ├── difficulty-store.ts  # Reactive, locally persisted parent preferences
+│           ├── mini-arcade.tsx      # Shared themed play components and round state
+│           └── telemetry.ts         # Typed event delivery and session stats client
 ├── services/
 │   └── api/                         # FastAPI service
 │       ├── app/
@@ -26,9 +28,12 @@ Phase 1 establishes interfaces for telemetry and future AI/ML services. It does 
 │       │   └── services/
 │       │       ├── ml_difficulty_service.py
 │       │       └── agent_companion_service.py
-│       └── tests/
+│       ├── tests/
 │           ├── test_game_challenges.py
-│           └── test_difficulty.py
+│           ├── test_difficulty.py
+│           ├── test_stats.py
+│           └── test_telemetry.py
+│       └── migrations/              # Ordered PostgreSQL schema migrations
 ├── packages/                        # Shared frontend types/assets if needed
 ├── docs/
 │   ├── spec/
@@ -315,13 +320,13 @@ Other initial API surface:
 
 ### Adaptive difficulty: `services/ml_difficulty_service.py`
 
-Update `get_next_challenge_difficulty(child_profile_id, recent_telemetry)` to return one of `low`, `medium`, or `high`, never a numeric ceiling outside the configured tiers. Because Phase 1/2 remain anonymous, `child_profile_id` stays optional and the initial adaptation scope is the active anonymous play session; never introduce login or profile maintenance as an implicit dependency.
+Update `get_next_challenge_difficulty(child_profile_id, recent_telemetry)` to return one of `small`, `medium`, `difficult`, or `hard`, never a numeric ceiling outside the configured tiers. Because the app remains anonymous, `child_profile_id` stays optional and the initial adaptation scope is the active anonymous play session; never introduce login or profile maintenance as an implicit dependency.
 
-Use explicit completed-round accuracy (`correct_count / attempt_count`) and consecutive outcome streaks. Promote at most one tier after a sustained strong streak (for example, three consecutive completed rounds at or above 80%); demote at most one tier after repeated low-accuracy rounds (for example, two consecutive rounds below 50%); otherwise retain the current tier. Clamp transitions at Low and High, handle zero attempts and missing/sparse events conservatively, and make thresholds constants covered by tests. These initial thresholds are configurable implementation defaults, not a promise of pedagogical mastery. A later ML/RL implementation can replace the heuristic behind the same interface.
+Use explicit completed-round accuracy (`correct_count / attempt_count`) and consecutive outcome streaks. Promote at most one tier after a sustained strong streak (three consecutive completed rounds at or above 80%); demote at most one tier after repeated low-accuracy rounds (two consecutive rounds below 50%); otherwise retain the current tier. Clamp transitions at Small and Hard, handle zero attempts and missing/sparse events conservatively, and cover thresholds with tests. These initial thresholds are implementation defaults, not a promise of pedagogical mastery. A later ML/RL implementation can replace the heuristic behind the same interface.
 
 ### Agent companion: `services/agent_companion_service.py`
 
-Define an asynchronous event-listener interface that receives validated gameplay events and can later request personalized encouragement, mini-stories, or parent progress summaries. Phase 2 events carry mode, tier, operands, duration, and bounded outcome counts so a future LangGraph workflow can aggregate by skill area (`addition`, `subtraction`, `big_small`, `ascending`, `descending`) and produce parent-only summaries. A summary contract may contain a skill-area key, observed range (maximum 99), evidence counts, and a cautious suggested practice area; it must distinguish measured play signals from verified mastery. Do not generate such summaries or child-facing agent content in this phase. The listener remains a no-op without external model calls, must not block play, and requires privacy, moderation, consent, and latency safeguards before future activation.
+Define an asynchronous event-listener interface that receives validated gameplay events and can later request personalized encouragement, mini-stories, or parent progress summaries. Phase 3 events carry a mode, tier, skill area, operands, duration, and bounded outcome counts so a future LangGraph workflow can aggregate counting, addition, subtraction, comparison, and ordering signals into parent-only summaries. A summary contract may contain a skill-area key, observed range (maximum 99), evidence counts, and a cautious suggested practice area; it must distinguish measured play signals from verified mastery. Do not generate such summaries or child-facing agent content in this phase. The listener remains a no-op without external model calls, must not block play, and requires privacy, moderation, consent, and latency safeguards before future activation.
 
 ## Configuration, operations, and quality attributes
 

@@ -1,6 +1,6 @@
 # KidsFundoo
 
-KidsFundoo is an anonymous, play-first number game experience for children ages 2–5. The Phase 1 games are Bubble Pop, Feed the Monster, and Shape Match; no login or child profile is needed.
+KidsFundoo is an anonymous, play-first number arcade for children ages 2–5. Its 20 mini-games share four caregiver-controlled number tiers; no login or child profile is needed.
 
 ## Run locally with Docker Compose
 
@@ -8,7 +8,7 @@ KidsFundoo is an anonymous, play-first number game experience for children ages 
 2. Run `docker compose up --build`.
 3. Open `http://localhost:3000`. The FastAPI OpenAPI UI is at `http://localhost:8000/docs`.
 
-The PostgreSQL container creates the initial telemetry schema on its first start. The example credentials are for local development only; provide managed secrets and deployment-specific security controls in production. To start fresh, remove the named `postgres-data` volume only if its data is no longer needed.
+The PostgreSQL container applies the initial schema and Phase 3 migration on its first start. Existing databases do not rerun initialization scripts; apply new files in `services/api/migrations/` to those databases. The example credentials are for local development only; provide managed secrets and deployment-specific security controls in production. To start fresh, remove the named `postgres-data` volume only if its data is no longer needed.
 
 ## Run the web app outside Docker
 
@@ -27,7 +27,7 @@ Create a **Web Service** using the **Docker** runtime, leave the repository root
 
 The service-specific Dockerfiles under `apps/web` and `services/api` are for Compose builds with repository-root build context; the root `Dockerfile` is provided for platforms that expect a Dockerfile at the repository root.
 
-To deploy the API as a separate Render **Web Service**, choose the **Docker** runtime, keep the repository root directory at `.`, and set **Dockerfile Path** to `services/api/Dockerfile`. The API binds to Render's `PORT` (falling back to port 8000 for local Compose). Configure `DATABASE_URL` with the internal URL of a Render PostgreSQL database and `CORS_ORIGINS` with the deployed web-service origin. Initialize the database using `services/api/migrations/001_initial.sql` before sending telemetry; the Compose-only database init mount does not run on Render. Do not use the example database credentials in production.
+To deploy the API as a separate Render **Web Service**, choose the **Docker** runtime, keep the repository root directory at `.`, and set **Dockerfile Path** to `services/api/Dockerfile`. The API binds to Render's `PORT` (falling back to port 8000 for local Compose). Configure `DATABASE_URL` with the internal URL of a Render PostgreSQL database and `CORS_ORIGINS` with the deployed web-service origin. Apply `services/api/migrations/001_initial.sql` and then `services/api/migrations/002_phase_three_stats.sql` to the Render database before enabling telemetry; Compose-only database init mounts do not run on Render. Re-apply migration files to an existing database when upgrading. Do not use the example database credentials in production.
 
 ## Run the API outside Docker
 
