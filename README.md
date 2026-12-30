@@ -23,9 +23,11 @@ The web app expects the API at `NEXT_PUBLIC_API_BASE_URL` (defaults to `http://l
 
 ## Deploy the web app to Render
 
-Create a **Web Service** using the **Docker** runtime, leave the repository root directory at `.`, and use the root `Dockerfile`. Render supplies the listening `PORT` at runtime; the Next.js start command binds to `0.0.0.0` and honors that value. Set `NEXT_PUBLIC_API_BASE_URL` as a Docker build argument to the public URL of the deployed API if telemetry should be enabled. The web experience can still be played without an API.
+Create a **Web Service** using the **Docker** runtime, leave the repository root directory at `.`, and use the root `Dockerfile`. Render supplies the listening `PORT` at runtime; the Next.js start command binds to `0.0.0.0` and honors that value. Set `NEXT_PUBLIC_API_BASE_URL` in the service environment to the public URL of the deployed API if telemetry should be enabled. Render makes Docker service environment variables available as build arguments as well as runtime variables. The web experience can still be played without an API.
 
 The service-specific Dockerfiles under `apps/web` and `services/api` are for Compose builds with repository-root build context; the root `Dockerfile` is provided for platforms that expect a Dockerfile at the repository root.
+
+To deploy the API as a separate Render **Web Service**, choose the **Docker** runtime, keep the repository root directory at `.`, and set **Dockerfile Path** to `services/api/Dockerfile`. The API binds to Render's `PORT` (falling back to port 8000 for local Compose). Configure `DATABASE_URL` with the internal URL of a Render PostgreSQL database and `CORS_ORIGINS` with the deployed web-service origin. Initialize the database using `services/api/migrations/001_initial.sql` before sending telemetry; the Compose-only database init mount does not run on Render. Do not use the example database credentials in production.
 
 ## Run the API outside Docker
 
