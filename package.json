@@ -1,0 +1,14 @@
+{
+  "name": "kidsfundoo",
+  "private": true,
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace @kidsfundoo/web",
+    "build:web": "npm run build --workspace @kidsfundoo/web"
+  },
+  "overrides": {
+    "postcss": "^8.5.23"
+  }
+}

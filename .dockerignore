@@ -1,0 +1,10 @@
+.git
+.next
+node_modules
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+.env
+.venv
+venv
+npm-debug.log

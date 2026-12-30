@@ -1,0 +1,9 @@
+# Decision Log
+
+[2026-12-30 10:55 +05:30] | Step 1: Initial product and architecture specification | Defined a play-first toddler product, three MVP game loops, a parent-only navigation gate, a Next.js web client, FastAPI service, PostgreSQL event persistence, and replaceable adaptive/agent service interfaces; deferred application code pending stakeholder approval. | Gives families a joyful, low-reading way for young children to explore number and quantity play, while giving the team a cloud-portable blueprint and a privacy-conscious path to future personalization without making AI a Phase 1 dependency.
+
+[2026-12-30 10:56 +05:30] | Step 1 scope refinement: anonymous Phase 1 | Removed login, server-side child profiles, profile maintenance, and profile-linked parent settings from the MVP; kept basic preferences local and retained profile-aware AI interfaces for future use. | Lets children start playing without account setup or profile administration, while preserving a clear path to add personalized services later with appropriate identity and privacy decisions.
+
+[2026-12-30 10:57 +05:30] | Spec approval and Phase 1 implementation start | Stakeholder approved the product and architecture specifications; begin scaffolding the web app, API, persistence, and playful MVP games within the approved anonymous scope. | The team can now build against an agreed product contract, while the audit trail clearly marks the transition from design to implementation.
+
+[2026-12-30 11:00 +05:30] | Web play experience | Added the Next.js App Router interface, three tactile game loops, Web Audio and speech feedback, an accessible press-and-hold parent area, local sound preference, and non-blocking anonymous telemetry delivery. | Children can immediately play, receive visual/audio feedback, and recover from misses without login, reading, or external navigation.
